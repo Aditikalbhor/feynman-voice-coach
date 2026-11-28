@@ -45,7 +45,7 @@ async function callGeminiWithRetry(prompt, maxRetries = 3) {
 
       if (response.ok) {
         const data = await response.json();
-        const rawText = data?.candidates?.?.content?.parts?.?.text;
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!rawText) throw new Error("Gemini returned an empty response.");
         return JSON.parse(rawText);
       }
