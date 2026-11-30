@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import {
   Mic,
   Volume2,
@@ -20,7 +20,7 @@ import { analyzeExplanation, evaluateFollowUp, getActiveApiKey } from "./gemini"
 const SAMPLE_TOPICS = ["Binary Search Trees", "Photosynthesis", "Article 370"];
 
 export default function App() {
-  const [step, setStep] = useState("setup"); // setup | recall | feedback
+  const [step, setStep] = useState("setup"); const [showKeyModal, setShowKeyModal] = useState(false); const [apiKeyInput, setApiKeyInput] = useState(() => getActiveApiKey()); // setup | recall | feedback
   const [topic, setTopic] = useState("");
   const [notes, setNotes] = useState("");
   const [showNotes, setShowNotes] = useState(false);
@@ -168,7 +168,8 @@ export default function App() {
               {hasApiKey ? "API Key Active" : "Key Not Set"}
             </button>
 
-            {step !== "setup" && (
+            <div className="flex items-center gap-2"><button type="button" onClick={() => setShowKeyModal(!showKeyModal)} className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-semibold">Set API Key</button>
+          {step !== "setup" && (
               <button
                 type="button"
                 onClick={() => {
@@ -186,6 +187,7 @@ export default function App() {
           </div>
         </div>
       </header>
+      {showKeyModal && (<div className="bg-indigo-50 border-b border-indigo-200 px-6 py-3"><div className="max-w-3xl mx-auto flex gap-2 items-center"><input type="password" value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} placeholder="Paste Groq (gsk_...) API key here..." className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white" /><button type="button" onClick={() => { saveUserApiKey(apiKeyInput); setShowKeyModal(false); }} className="bg-indigo-600 text-white text-xs font-semibold px-4 py-2 rounded-lg">Save Key</button></div></div>)}
 
       {showKeyModal && (
         <div className="bg-slate-900 text-white px-6 py-4 border-b border-slate-800">
@@ -265,7 +267,7 @@ export default function App() {
                 className="text-sm text-indigo-600 font-medium hover:underline"
               >
                 {showNotes
-                  ? "− Hide reference notes"
+                  ? "âˆ’ Hide reference notes"
                   : "+ Add optional syllabus / textbook notes"}
               </button>
               {showNotes && (
@@ -363,7 +365,7 @@ export default function App() {
                 </div>
                 <div>
                   <h2 className="text-xl font-bold text-slate-900">
-                    {topic} — Gap Analysis
+                    {topic} â€” Gap Analysis
                   </h2>
                   <p className="text-sm text-slate-600 mt-1">{result.voiceSummary}</p>
                 </div>
@@ -417,7 +419,7 @@ export default function App() {
                   {result.fuzzyJargon?.length ? (
                     result.fuzzyJargon.map((item, i) => <li key={i}>{item}</li>)
                   ) : (
-                    <li>No unexplained jargon detected—great clarity!</li>
+                    <li>No unexplained jargon detectedâ€”great clarity!</li>
                   )}
                 </ul>
               </div>
@@ -512,3 +514,4 @@ export default function App() {
     </div>
   );
 }
+
