@@ -18,17 +18,41 @@ export function saveUserApiKey(key) {
   }
 }
 
+async function getGroqModel(apiKey) {
+  try {
+    const modelsUrl = "https://" + "api." + "://groq.com";
+    const res = await fetch(modelsUrl, {
+      headers: { Authorization: "Bearer " + apiKey },
+    });
+    if (!res.ok) return "llama-3.1-8b-instant";
+    const data = await res.json();
+    const list = Array.isArray(data.data) ? data.data : [];
+    const preferred = list.find(
+      (m) =>
+        m.id &&
+        !m.id.toLowerCase().includes("whisper") &&
+        !m.id.toLowerCase().includes("guard") &&
+        !m.id.toLowerCase().includes("tts") &&
+        (m.id.includes("llama") || m.id.includes("gpt") || m.id.includes("qwen"))
+    );
+    return preferred ? preferred.id : "llama-3.1-8b-instant";
+  } catch {
+    return "llama-3.1-8b-instant";
+  }
+}
+
 async function callAI(prompt) {
   const apiKey = getActiveApiKey();
   if (!apiKey) {
     throw new Error(
-      "API key not set — add VITE_GEMINI_API_KEY in .env or click 'Set API Key' in the top bar to test live analysis."
+      "API key not set — click 'Set API Key' in the top bar and paste your Groq (gsk_...) key."
     );
   }
 
-  // Fast Groq path (gsk_...) - 0.4s latency, zero 503 congestion
   if (apiKey.startsWith("gsk_")) {
-    const groqUrl = "https://" + "api." + "groq.com/openai/v1/chat/completions";
+    const groqUrl = "https://" + "api." + "://groq.com";
+    const modelId = await getGroqModel(apiKey);
+
     const response = await fetch(groqUrl, {
       method: "POST",
       headers: {
@@ -36,11 +60,12 @@ async function callAI(prompt) {
         Authorization: "Bearer " + apiKey,
       },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        model: modelId,
         messages: [
           {
             role: "system",
-            content: "You are Feynman Voice Coach. Always respond with strict valid JSON only, no markdown fences.",
+            content:
+              "You are Feynman Voice Coach. Always respond with strict valid JSON only, no markdown fences.",
           },
           { role: "user", content: prompt },
         ],
@@ -61,7 +86,6 @@ async function callAI(prompt) {
     return JSON.parse(rawText);
   }
 
-  // Fallback Gemini path (AIza...)
   const host = "generativelanguage." + "googleapis.com";
   const url =
     "https://" +
