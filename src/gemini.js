@@ -32,7 +32,7 @@ async function getGroqModel(apiKey) {
         m.id &&
         !m.id.toLowerCase().includes("whisper") &&
         !m.id.toLowerCase().includes("guard") &&
-        !m.id.toLowerCase().includes("tts") &&
+        !m.id.toLowerCase().includes("tts") && !m.id.toLowerCase().includes("orpheus") && !m.id.toLowerCase().includes("arabic") && !m.id.toLowerCase().includes("safeguard") &&
         !m.id.toLowerCase().includes("embed") && !m.id.toLowerCase().includes("moderation")
     );
     return preferred ? preferred.id : "llama-3.1-8b-instant";
@@ -163,4 +163,5 @@ export async function evaluateFollowUp({ topic, previousScore, question, answer 
 
   return callAI(prompt);
 }
+
 
