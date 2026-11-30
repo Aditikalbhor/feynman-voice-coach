@@ -28,7 +28,7 @@ async function callAI(prompt) {
 
   // Fast Groq path (gsk_...) - 0.4s latency, zero 503 congestion
   if (apiKey.startsWith("gsk_")) {
-    const groqUrl = "https://" + "://groq.com" + "/openai/v1/chat/completions";
+    const groqUrl = "https://" + "api." + "groq.com/openai/v1/chat/completions";
     const response = await fetch(groqUrl, {
       method: "POST",
       headers: {
