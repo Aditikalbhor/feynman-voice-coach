@@ -51,7 +51,7 @@ async function callAI(prompt) {
 
   if (apiKey.startsWith("gsk_")) {
     const groqUrl = "https://" + "api." + "://groq.com";
-    const modelId = await getGroqModel(apiKey);
+    const modelId = "llama-3.1-8b-instant";
 
     const response = await fetch(groqUrl, {
       method: "POST",
