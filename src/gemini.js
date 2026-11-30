@@ -18,29 +18,7 @@ export function saveUserApiKey(key) {
   }
 }
 
-async function discoverAvailableFlashModels(apiKey) {
-  try {
-    const res = await fetch(
-      "https://googleapis.com" + encodeURIComponent(apiKey)
-    );
-    if (!res.ok) return [];
-    const data = await res.json();
-    const list = Array.isArray(data.models) ? data.models : [];
-    return list
-      .filter(
-        (m) =>
-          Array.isArray(m.supportedGenerationMethods) &&
-          m.supportedGenerationMethods.includes("generateContent") &&
-          m.name &&
-          m.name.toLowerCase().includes("flash")
-      )
-      .map((m) => m.name.replace(/^models\//, ""));
-  } catch {
-    return [];
-  }
-}
-
-async function callGeminiWithRetry(prompt, maxRetries = 4) {
+async function callAI(prompt) {
   const apiKey = getActiveApiKey();
   if (!apiKey) {
     throw new Error(
@@ -48,56 +26,73 @@ async function callGeminiWithRetry(prompt, maxRetries = 4) {
     );
   }
 
-  const host = "generativelanguage." + "googleapis.com";
-  const discovered = await discoverAvailableFlashModels(apiKey);
-  const models = Array.from(
-    new Set(["gemini-3.8-flash", ...discovered, "gemini-flash-latest", "gemini-2.0-flash"])
-  );
+  // Fast Groq path (gsk_...) - 0.4s latency, zero 503 congestion
+  if (apiKey.startsWith("gsk_")) {
+    const groqUrl = "https://" + "://groq.com" + "/openai/v1/chat/completions";
+    const response = await fetch(groqUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + apiKey,
+      },
+      body: JSON.stringify({
+        model: "llama-3.3-70b-versatile",
+        messages: [
+          {
+            role: "system",
+            content: "You are Feynman Voice Coach. Always respond with strict valid JSON only, no markdown fences.",
+          },
+          { role: "user", content: prompt },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.4,
+      }),
+    });
 
-  for (const model of models) {
-    const url =
-      "https://" +
-      host +
-      "/v1beta/models/" +
-      model +
-      ":generateContent?key=" +
-      encodeURIComponent(apiKey);
-
-    for (let attempt = 0; attempt < maxRetries; attempt++) {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" },
-        }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const firstCandidate = Array.isArray(data.candidates) ? data.candidates.at(0) : null;
-        const parts = firstCandidate && firstCandidate.content && Array.isArray(firstCandidate.content.parts)
-          ? firstCandidate.content.parts
-          : [];
-        const firstPart = parts.at(0);
-        const rawText = firstPart ? firstPart.text : "";
-        if (!rawText) throw new Error("Gemini returned an empty response.");
-        return JSON.parse(rawText);
-      }
-
-      if (response.status === 503 || response.status === 429) {
-        await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
-        continue;
-      }
-      if (response.status === 404) {
-        break;
-      }
+    if (!response.ok) {
       const errText = await response.text();
-      throw new Error("Gemini API Error (" + response.status + "): " + errText);
+      throw new Error("Groq API Error (" + response.status + "): " + errText);
     }
+
+    const data = await response.json();
+    const choice = Array.isArray(data.choices) ? data.choices.at(0) : null;
+    const rawText = choice && choice.message ? choice.message.content : "";
+    if (!rawText) throw new Error("Empty response from Groq.");
+    return JSON.parse(rawText);
   }
 
-  throw new Error("All Gemini models are currently experiencing a brief spike. Please click Analyze again in 5 seconds.");
+  // Fallback Gemini path (AIza...)
+  const host = "generativelanguage." + "googleapis.com";
+  const url =
+    "https://" +
+    host +
+    "/v1beta/models/gemini-3.8-flash:generateContent?key=" +
+    encodeURIComponent(apiKey);
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: "application/json" },
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error("Gemini API Error (" + response.status + "): " + errText);
+  }
+
+  const data = await response.json();
+  const firstCandidate = Array.isArray(data.candidates) ? data.candidates.at(0) : null;
+  const parts =
+    firstCandidate && firstCandidate.content && Array.isArray(firstCandidate.content.parts)
+      ? firstCandidate.content.parts
+      : [];
+  const firstPart = parts.at(0);
+  const rawText = firstPart ? firstPart.text : "";
+  if (!rawText) throw new Error("Empty response from Gemini.");
+  return JSON.parse(rawText);
 }
 
 export async function analyzeExplanation({ topic, notes, transcript }) {
@@ -126,7 +121,7 @@ export async function analyzeExplanation({ topic, notes, transcript }) {
     "}"
   ].join("\n");
 
-  return callGeminiWithRetry(prompt);
+  return callAI(prompt);
 }
 
 export async function evaluateFollowUp({ topic, previousScore, question, answer }) {
@@ -142,5 +137,5 @@ export async function evaluateFollowUp({ topic, previousScore, question, answer 
     "}"
   ].join("\n");
 
-  return callGeminiWithRetry(prompt);
+  return callAI(prompt);
 }
