@@ -18,7 +18,29 @@ export function saveUserApiKey(key) {
   }
 }
 
-async function callGeminiWithRetry(prompt, maxRetries = 3) {
+async function discoverAvailableFlashModels(apiKey) {
+  try {
+    const res = await fetch(
+      "https://googleapis.com" + encodeURIComponent(apiKey)
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    const list = Array.isArray(data.models) ? data.models : [];
+    return list
+      .filter(
+        (m) =>
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes("generateContent") &&
+          m.name &&
+          m.name.toLowerCase().includes("flash")
+      )
+      .map((m) => m.name.replace(/^models\//, ""));
+  } catch {
+    return [];
+  }
+}
+
+async function callGeminiWithRetry(prompt, maxRetries = 4) {
   const apiKey = getActiveApiKey();
   if (!apiKey) {
     throw new Error(
@@ -26,12 +48,20 @@ async function callGeminiWithRetry(prompt, maxRetries = 3) {
     );
   }
 
-  const host = "generativelanguage.googleapis.com";
-  const models = ["gemini-3.8-flash", "gemini-3.8-flash-lite"];
-  let lastError = "";
+  const host = "://googleapis.com";
+  const discovered = await discoverAvailableFlashModels(apiKey);
+  const models = Array.from(
+    new Set(["gemini-3.8-flash", ...discovered, "gemini-flash-latest", "gemini-2.0-flash"])
+  );
 
   for (const model of models) {
-    const url = "https://" + host + "/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(apiKey);
+    const url =
+      "https://" +
+      host +
+      "/v1beta/models/" +
+      model +
+      ":generateContent?key=" +
+      encodeURIComponent(apiKey);
 
     for (let attempt = 0; attempt < maxRetries; attempt++) {
       const response = await fetch(url, {
@@ -45,24 +75,29 @@ async function callGeminiWithRetry(prompt, maxRetries = 3) {
 
       if (response.ok) {
         const data = await response.json();
-        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        const firstCandidate = Array.isArray(data.candidates) ? data.candidates.at(0) : null;
+        const parts = firstCandidate && firstCandidate.content && Array.isArray(firstCandidate.content.parts)
+          ? firstCandidate.content.parts
+          : [];
+        const firstPart = parts.at(0);
+        const rawText = firstPart ? firstPart.text : "";
         if (!rawText) throw new Error("Gemini returned an empty response.");
         return JSON.parse(rawText);
       }
 
-      lastError = await response.text();
       if (response.status === 503 || response.status === 429) {
-        await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+        await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
         continue;
       }
       if (response.status === 404) {
         break;
       }
-      throw new Error("Gemini API Error (" + response.status + "): " + lastError);
+      const errText = await response.text();
+      throw new Error("Gemini API Error (" + response.status + "): " + errText);
     }
   }
 
-  throw new Error("Gemini service temporarily busy. Please try again in a few seconds. (" + lastError + ")");
+  throw new Error("All Gemini models are currently experiencing a brief spike. Please click Analyze again in 5 seconds.");
 }
 
 export async function analyzeExplanation({ topic, notes, transcript }) {
