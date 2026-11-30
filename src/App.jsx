@@ -10,20 +10,28 @@ import {
   Sparkles,
   ArrowRight,
   Edit3,
+  Key,
   BookOpen,
   Copy,
   Check,
-  KeyRound,
 } from "lucide-react";
-import { analyzeExplanation, evaluateFollowUp, getActiveApiKey } from "./gemini";
+import {
+  analyzeExplanation,
+  evaluateFollowUp,
+  getActiveApiKey,
+  saveUserApiKey,
+} from "./gemini";
 
 const SAMPLE_TOPICS = ["Binary Search Trees", "Photosynthesis", "Article 370"];
 
 export default function App() {
-  const [step, setStep] = useState("setup"); const [showKeyModal, setShowKeyModal] = useState(false); const [apiKeyInput, setApiKeyInput] = useState(() => getActiveApiKey()); // setup | recall | feedback
+  const [step, setStep] = useState("setup");
   const [topic, setTopic] = useState("");
   const [notes, setNotes] = useState("");
   const [showNotes, setShowNotes] = useState(false);
+
+  const [showKeyModal, setShowKeyModal] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState(() => getActiveApiKey());
 
   const [transcript, setTranscript] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,18 +39,12 @@ export default function App() {
 
   const [result, setResult] = useState(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [copiedModelAnswer, setCopiedModelAnswer] = useState(false);
+  const [copiedAnswer, setCopiedAnswer] = useState(false);
 
   const [followUpReply, setFollowUpReply] = useState("");
   const [followUpLoading, setFollowUpLoading] = useState(false);
   const [followUpFeedback, setFollowUpFeedback] = useState("");
 
-  const [showKeyModal, setShowKeyModal] = useState(false);
-  const [customKey, setCustomKey] = useState(() =>
-    typeof window !== "undefined" ? window.localStorage.getItem("feynman_gemini_key") || "" : ""
-  );
-
-  const hasApiKey = Boolean(getActiveApiKey());
   const wordCount = transcript.trim() ? transcript.trim().split(/\s+/).length : 0;
 
   const speakText = (text) => {
@@ -63,30 +65,6 @@ export default function App() {
     setIsSpeaking(false);
   };
 
-  const handleSaveKey = (e) => {
-    e.preventDefault();
-    if (typeof window !== "undefined") {
-      if (customKey.trim()) {
-        window.localStorage.setItem("feynman_gemini_key", customKey.trim());
-      } else {
-        window.localStorage.removeItem("feynman_gemini_key");
-      }
-    }
-    setShowKeyModal(false);
-    setErrorMsg("");
-  };
-
-  const handleCopyModelAnswer = async () => {
-    if (!result?.modelAnswer) return;
-    try {
-      await navigator.clipboard.writeText(result.modelAnswer);
-      setCopiedModelAnswer(true);
-      setTimeout(() => setCopiedModelAnswer(false), 2000);
-    } catch {
-      // ignore clipboard error
-    }
-  };
-
   const handleAnalyze = async () => {
     setErrorMsg("");
     if (wordCount < 8) {
@@ -103,10 +81,10 @@ export default function App() {
       setResult(data);
       setFollowUpReply("");
       setFollowUpFeedback("");
-      setCopiedModelAnswer(false);
+      setCopiedAnswer(false);
       setStep("feedback");
       speakText(
-        `${data.voiceSummary} Here is your follow-up question: ${data.followUpQuestion}`
+        data.voiceSummary + " Here is your follow-up question: " + data.followUpQuestion
       );
     } catch (err) {
       setErrorMsg(err.message || "Something went wrong analyzing your explanation.");
@@ -130,16 +108,23 @@ export default function App() {
       setFollowUpFeedback(res.feedback);
       speakText(res.feedback);
     } catch (err) {
-      setErrorMsg(err.message || "Could not evaluate your follow-up reply. Please try again.");
+      setErrorMsg("Could not evaluate your follow-up reply. Please try again.");
     } finally {
       setFollowUpLoading(false);
     }
   };
 
+  const handleCopyModelAnswer = () => {
+    if (!result || !result.modelAnswer) return;
+    navigator.clipboard.writeText(result.modelAnswer);
+    setCopiedAnswer(true);
+    setTimeout(() => setCopiedAnswer(false), 2000);
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
       <header className="border-b border-slate-200 bg-white px-6 py-4">
-        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div className="bg-indigo-600 text-white p-2 rounded-xl">
               <Mic className="w-5 h-5" />
@@ -158,18 +143,13 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowKeyModal(!showKeyModal)}
-              className={`text-xs px-3 py-1.5 rounded-full font-medium flex items-center gap-1.5 border transition ${
-                hasApiKey
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                  : "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
-              }`}
+              className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5"
             >
-              <KeyRound className="w-3.5 h-3.5" />
-              {hasApiKey ? "API Key Active" : "Key Not Set"}
+              <Key className="w-3.5 h-3.5" />
+              {apiKeyInput ? "API Key Set" : "Set API Key"}
             </button>
 
-            <div className="flex items-center gap-2"><button type="button" onClick={() => setShowKeyModal(!showKeyModal)} className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-semibold">Set API Key</button>
-          {step !== "setup" && (
+            {step !== "setup" && (
               <button
                 type="button"
                 onClick={() => {
@@ -187,39 +167,28 @@ export default function App() {
           </div>
         </div>
       </header>
-      {showKeyModal && (<div className="bg-indigo-50 border-b border-indigo-200 px-6 py-3"><div className="max-w-3xl mx-auto flex gap-2 items-center"><input type="password" value={apiKeyInput} onChange={(e) => setApiKeyInput(e.target.value)} placeholder="Paste Groq (gsk_...) API key here..." className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white" /><button type="button" onClick={() => { saveUserApiKey(apiKeyInput); setShowKeyModal(false); }} className="bg-indigo-600 text-white text-xs font-semibold px-4 py-2 rounded-lg">Save Key</button></div></div>)}
 
       {showKeyModal && (
-        <div className="bg-slate-900 text-white px-6 py-4 border-b border-slate-800">
-          <form onSubmit={handleSaveKey} className="max-w-3xl mx-auto flex flex-col sm:flex-row gap-3 items-center">
-            <div className="flex-1 w-full">
-              <label className="block text-xs text-slate-300 mb-1">
-                Optional Gemini API Key (stored locally in your browser if .env is not set)
-              </label>
-              <input
-                type="password"
-                value={customKey}
-                onChange={(e) => setCustomKey(e.target.value)}
-                placeholder="Paste AIza... Gemini API key"
-                className="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <div className="flex gap-2 self-end">
-              <button
-                type="submit"
-                className="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold px-4 py-2 rounded-lg"
-              >
-                Save Key
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowKeyModal(false)}
-                className="bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm px-3 py-2 rounded-lg"
-              >
-                Close
-              </button>
-            </div>
-          </form>
+        <div className="bg-indigo-50 border-b border-indigo-200 px-6 py-3">
+          <div className="max-w-3xl mx-auto flex flex-col sm:flex-row gap-2 items-center">
+            <input
+              type="password"
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              placeholder="Paste Groq (gsk_...) or Gemini API key here..."
+              className="flex-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                saveUserApiKey(apiKeyInput);
+                setShowKeyModal(false);
+              }}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2 rounded-lg shrink-0"
+            >
+              Save Key
+            </button>
+          </div>
         </div>
       )}
 
@@ -267,7 +236,7 @@ export default function App() {
                 className="text-sm text-indigo-600 font-medium hover:underline"
               >
                 {showNotes
-                  ? "âˆ’ Hide reference notes"
+                  ? "− Hide reference notes"
                   : "+ Add optional syllabus / textbook notes"}
               </button>
               {showNotes && (
@@ -365,7 +334,7 @@ export default function App() {
                 </div>
                 <div>
                   <h2 className="text-xl font-bold text-slate-900">
-                    {topic} â€” Gap Analysis
+                    {topic} — Gap Analysis
                   </h2>
                   <p className="text-sm text-slate-600 mt-1">{result.voiceSummary}</p>
                 </div>
@@ -375,7 +344,7 @@ export default function App() {
                 onClick={() =>
                   isSpeaking
                     ? stopSpeaking()
-                    : speakText(`${result.voiceSummary} ${result.followUpQuestion}`)
+                    : speakText(result.voiceSummary + " " + result.followUpQuestion)
                 }
                 className="shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2"
               >
@@ -419,15 +388,15 @@ export default function App() {
                   {result.fuzzyJargon?.length ? (
                     result.fuzzyJargon.map((item, i) => <li key={i}>{item}</li>)
                   ) : (
-                    <li>No unexplained jargon detectedâ€”great clarity!</li>
+                    <li>No unexplained jargon detected—great clarity!</li>
                   )}
                 </ul>
               </div>
             </div>
 
             {result.modelAnswer && (
-              <div className="bg-white rounded-2xl border border-indigo-200 shadow-sm p-6 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="bg-white rounded-2xl shadow-sm border border-indigo-200 p-6 space-y-3">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="font-bold text-indigo-950 flex items-center gap-2">
                     <BookOpen className="w-5 h-5 text-indigo-600" /> Ideal Exam-Ready Answer
                   </h3>
@@ -435,24 +404,21 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => speakText(result.modelAnswer)}
-                      className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition"
+                      className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1"
                     >
                       <Volume2 className="w-3.5 h-3.5" /> Read Aloud
                     </button>
                     <button
                       type="button"
                       onClick={handleCopyModelAnswer}
-                      className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition"
+                      className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1"
                     >
-                      {copiedModelAnswer ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" /> Copied
-                        </>
+                      {copiedAnswer ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
                       ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" /> Copy Answer
-                        </>
+                        <Copy className="w-3.5 h-3.5" />
                       )}
+                      {copiedAnswer ? "Copied" : "Copy"}
                     </button>
                   </div>
                 </div>
@@ -514,4 +480,3 @@ export default function App() {
     </div>
   );
 }
-
