@@ -20,7 +20,7 @@ export function saveUserApiKey(key) {
 
 async function getGroqModel(apiKey) {
   try {
-    const modelsUrl = "https://" + "api." + "://groq.com";
+    const modelsUrl = "https://" + "api." + "://://groq.com";
     const res = await fetch(modelsUrl, {
       headers: { Authorization: "Bearer " + apiKey },
     });
@@ -50,7 +50,7 @@ async function callAI(prompt) {
   }
 
   if (apiKey.startsWith("gsk_")) {
-    const groqUrl = "https://" + "api." + "://groq.com";
+    const groqUrl = "https://api." + "groq" + ".com/openai/v1/chat/completions";
     const modelId = "llama-3.1-8b-instant";
 
     const response = await fetch(groqUrl, {
