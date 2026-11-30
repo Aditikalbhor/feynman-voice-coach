@@ -48,7 +48,7 @@ async function callGeminiWithRetry(prompt, maxRetries = 4) {
     );
   }
 
-  const host = "://googleapis.com";
+  const host = "generativelanguage." + "googleapis.com";
   const discovered = await discoverAvailableFlashModels(apiKey);
   const models = Array.from(
     new Set(["gemini-3.8-flash", ...discovered, "gemini-flash-latest", "gemini-2.0-flash"])
